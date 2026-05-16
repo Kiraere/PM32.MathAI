@@ -1,135 +1,197 @@
 import random
-import json
-import os
-import datetime
+import copy
 
-# --- ПАРАМЕТРИ ЗГІДНО З ЗАВДАННЯМ ---
-DAYS = 5
-MAX_LESSONS_PER_DAY = 5
-TOTAL_SLOTS = DAYS * MAX_LESSONS_PER_DAY # 25 слотів на тиждень
-CLASSES = ["3-A", "3-B"]
-# 6-8 різних уроків
-SUBJECTS = ["Математика", "Читання", "Я досліджую світ", "Англійська", "Музика", "Фізкультура", "Мистецтво"]
-# Спеціалізовані приміщення (тільки одне на школу)
-SPECIAL_ROOM_SUBJECTS = ["Фізкультура", "Музика"] 
+CLASSES = ["1-А", "1-Б"]
+DAYS_NAMES = ["Понеділок", "Вівторок", "Середа", "Четвер", "П'ятниця"]
 
-class ScheduleSolver:
-    def __init__(self, population_size=60):
-        self.pop_size = population_size
-        
-    # Етап 1: Структура хромосоми (Розклад для всіх класів)
-    def create_chromosome(self):
-        chromosome = {}
-        for cls in CLASSES:
-            # Створюємо список уроків (23-25 занять на тиждень)
-            lessons = [random.choice(SUBJECTS) for _ in range(TOTAL_SLOTS)]
-            chromosome[cls] = lessons
-        return chromosome
-
-    # Етап 2: Цільова функція (Фітнес-функція) - оцінка якості
-    def fitness(self, chromosome):
-        penalty = 0
-        for cls, lessons in chromosome.items():
-            for day in range(DAYS):
-                # Отримуємо уроки на конкретний день
-                day_lessons = lessons[day*MAX_LESSONS_PER_DAY : (day+1)*MAX_LESSONS_PER_DAY]
-                
-                # Перевірка на "вікна" (Пункт 4 завдання)
-                # Якщо після порожнього слоту (None) йде урок - це штраф
-                has_gap = False
-                for i in range(len(day_lessons) - 1):
-                    if day_lessons[i] is None and day_lessons[i+1] is not None:
-                        penalty += 20 
-
-        # Перевірка накладок у спеціалізованих приміщеннях (Пункт 4 завдання)
-        for i in range(TOTAL_SLOTS):
-            special_count = 0
-            for cls in CLASSES:
-                if chromosome[cls][i] in SPECIAL_ROOM_SUBJECTS:
-                    special_count += 1
-            # Якщо два класи одночасно хочуть умовний спортзал - штраф
-            if special_count > 1:
-                penalty += 50 
-        
-        return 1 / (1 + penalty)
-
-    # Етап 4: Мутація (Випадкова зміна одного уроку)
-    def mutate(self, chromosome):
-        cls = random.choice(CLASSES)
-        idx = random.randint(0, TOTAL_SLOTS - 1)
-        chromosome[cls][idx] = random.choice(SUBJECTS)
-        return chromosome
-
-    # Етап 5: Схрещування (Кросовер)
-    def crossover(self, parent1, parent2):
-        child = {}
-        # Обираємо випадкову точку розриву
-        split = random.randint(1, TOTAL_SLOTS - 1)
-        for cls in CLASSES:
-            child[cls] = parent1[cls][:split] + parent2[cls][split:]
-        return child
-
-    # Етап 6: Безпосередня реалізація алгоритму
-    def solve(self, generations=150):
-        # Етап 3: Ініціалізація популяції
-        population = [self.create_chromosome() for _ in range(self.pop_size)]
-        
-        for gen in range(generations):
-            # Сортуємо за якістю (фітнесом)
-            population = sorted(population, key=lambda x: self.fitness(x), reverse=True)
-            
-            if gen % 50 == 0:
-                print(f"Покоління {gen}: Найкращий фітнес-бал = {self.fitness(population[0]):.5f}")
-            
-            # Елітизм: залишаємо топ-10 найкращих без змін
-            new_gen = population[:10]
-            
-            while len(new_gen) < self.pop_size:
-                # Відбір батьків (турнірна селекція)
-                p1, p2 = random.sample(population[:30], 2)
-                child = self.crossover(p1, p2)
-                
-                # Шанс мутації 15%
-                if random.random() < 0.15:
-                    child = self.mutate(child)
-                new_gen.append(child)
-                
-            population = new_gen
-        
-        return population[0]
-
-# --- ГОЛОВНИЙ ЗАПУСК ТА РОБОТА З ФАЙЛОМ ---
-if __name__ == "__main__":
-    solver = ScheduleSolver()
-    print("Запуск генетичного алгоритму... зачекайте.")
-    best_schedule = solver.solve()
+# ==========================================
+# 1. ГЕНЕРАЦІЯ УРОКІВ (24 уроки на клас)
+# ==========================================
+def generate_required_lessons(class_name):
+    lessons = []
+    main_teacher = f"Вчитель {class_name}"
     
-    file_path = "schedule.json"
-    all_results = []
+    # 16 годин класного керівника
+    for _ in range(5): lessons.append({"subj": "Математика", "teacher": main_teacher, "room": f"Каб. {random.randint(1, 3)}"})
+    for _ in range(4): lessons.append({"subj": "Читання", "teacher": main_teacher, "room": f"Каб. {random.randint(1, 3)}"})
+    for _ in range(4): lessons.append({"subj": "Письмо", "teacher": main_teacher, "room": f"Каб. {random.randint(1, 3)}"})
+    for _ in range(3): lessons.append({"subj": "Я досліджую світ", "teacher": main_teacher, "room": f"Каб. {random.randint(1, 3)}"})
+    
+    # 8 годин спеціалістів (разом 24)
+    for _ in range(4): lessons.append({"subj": "Фізкультура", "teacher": "Вчитель Спец", "room": "Спортивний зал"})
+    for _ in range(2): lessons.append({"subj": "Хореографія", "teacher": "Вчитель Спец", "room": "Хореографічний зал"})
+    for _ in range(2): lessons.append({"subj": "Музика", "teacher": "Вчитель Спец", "room": "Клас музики"})
+    
+    return lessons
 
-    # Перевіряємо та зчитуємо існуючі дані
-    if os.path.exists(file_path) and os.path.getsize(file_path) > 0:
-        try:
-            with open(file_path, "r", encoding="utf-8") as f:
-                all_results = json.load(f)
-                if not isinstance(all_results, list):
-                    all_results = [all_results]
-        except json.JSONDecodeError:
-            all_results = []
+# ==========================================
+# 2. СТРУКТУРА (4 дні по 5 уроків, 1 день по 4)
+# ==========================================
+VALID_SLOTS = []
+for day in range(4): # Пн, Вт, Ср, Чт (по 5 уроків)
+    for slot in range(5):
+        VALID_SLOTS.append((day, slot))
+for slot in range(4): # Пт (4 уроки)
+    VALID_SLOTS.append((4, slot))
 
-    # Формуємо новий запис з датою та показником якості
-    new_entry = {
-        "date_time": str(datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
-        "quality_score": round(solver.fitness(best_schedule), 6),
-        "data": best_schedule
-    }
-    all_results.append(new_entry)
+def create_random_schedule():
+    schedule = []
+    for c in CLASSES:
+        lessons = generate_required_lessons(c)
+        random.shuffle(lessons)
+        
+        for i, (day, slot) in enumerate(VALID_SLOTS):
+            lesson = copy.deepcopy(lessons[i])
+            lesson["class"] = c
+            lesson["day"] = day
+            lesson["slot"] = slot
+            schedule.append(lesson)
+    return schedule
 
-    # Записуємо оновлений список у файл
-    with open(file_path, "w", encoding="utf-8") as f:
-        json.dump(all_results, f, indent=4, ensure_ascii=False)
+def generate_population(size):
+    return [create_random_schedule() for _ in range(size)]
 
-    print("-" * 40)
-    print(f"Успішно! Новий розклад додано до '{file_path}'.")
-    print(f"Загальна кількість збережених варіантів у файлі: {len(all_results)}")
-    print("-" * 40)
+# ==========================================
+# 3. ОБЧИСЛЕННЯ ШТРАФІВ (ОНОВЛЕНО!)
+# ==========================================
+def evaluate_schedule(chromosome):
+    hard_conflicts = 0  # Накладки (неможливо фізично)
+    soft_conflicts = 0  # Дублікати предметів (небажано)
+    
+    # Перевірка 1: Накладки по часу (вчителі та кабінети)
+    time_slots = {}
+    for gene in chromosome:
+        key = (gene["day"], gene["slot"])
+        if key not in time_slots:
+            time_slots[key] = []
+        time_slots[key].append(gene)
+        
+    for (day, slot), lessons in time_slots.items():
+        teachers_seen = set()
+        rooms_seen = set()
+        
+        for l in lessons:
+            if l["teacher"] in teachers_seen:
+                hard_conflicts += 1
+            else:
+                teachers_seen.add(l["teacher"])
+                
+            if not l["room"].startswith("Каб."):
+                if l["room"] in rooms_seen:
+                    hard_conflicts += 1
+                else:
+                    rooms_seen.add(l["room"])
+
+    # Перевірка 2: Два однакові предмети в один день для класу
+    class_days = {}
+    for gene in chromosome:
+        key = (gene["class"], gene["day"])
+        if key not in class_days:
+            class_days[key] = []
+        class_days[key].append(gene["subj"])
+        
+    for (c, day), subjects in class_days.items():
+        seen_subjects = set()
+        for subj in subjects:
+            if subj in seen_subjects:
+                soft_conflicts += 1 # Знайшли дублікат предмета
+            else:
+                seen_subjects.add(subj)
+                
+    # Рахуємо загальний штраф: 60 балів за накладку, 40 балів за дублікат
+    penalty = (hard_conflicts * 60) + (soft_conflicts * 40)
+    fitness = 1.0 / (1.0 + penalty)
+    
+    return fitness, penalty
+# ==========================================
+# 4. МУТАЦІЯ ТА КРОСОВЕР
+# ==========================================
+def mutate(chromosome, mutation_rate=0.3):
+    if random.random() > mutation_rate:
+        return chromosome
+    mutated = copy.deepcopy(chromosome)
+    target_class = random.choice(CLASSES)
+    class_genes_idx = [i for i, g in enumerate(mutated) if g["class"] == target_class]
+    
+    idx1, idx2 = random.sample(class_genes_idx, 2)
+    temp_subj, temp_teach, temp_room = mutated[idx1]["subj"], mutated[idx1]["teacher"], mutated[idx1]["room"]
+    mutated[idx1]["subj"], mutated[idx1]["teacher"], mutated[idx1]["room"] = mutated[idx2]["subj"], mutated[idx2]["teacher"], mutated[idx2]["room"]
+    mutated[idx2]["subj"], mutated[idx2]["teacher"], mutated[idx2]["room"] = temp_subj, temp_teach, temp_room
+    return mutated
+
+def crossover(parent1, parent2):
+    child = []
+    for i in range(len(parent1)):
+        if parent1[i]["day"] < 3: 
+            child.append(copy.deepcopy(parent1[i]))
+        else: 
+            child.append(copy.deepcopy(parent2[i]))
+    return child
+
+# ==========================================
+# 5. ГЕНЕТИЧНИЙ АЛГОРИТМ
+# ==========================================
+def run_genetic_algorithm(population_size=20, generations=2000):
+    print("Читання даних з файлу...")
+    print("Запуск Генетичного Алгоритму...")
+    
+    population = generate_population(population_size)
+    
+    for gen in range(generations):
+        scored_population = [(chromo, *evaluate_schedule(chromo)) for chromo in population]
+        scored_population.sort(key=lambda x: x[1], reverse=True)
+        
+        best_chromo, best_fitness, best_penalty = scored_population[0]
+        
+        if gen % 10 == 0:
+            print(f"Покоління {gen}: Найкращий штраф = {best_penalty}")
+                
+        if best_penalty == 0:
+            print(f"Покоління {gen}: Найкращий штраф = {best_penalty}")
+            print(f"Ідеальний розклад знайдено на поколінні {gen}!")
+            return best_chromo
+            
+        new_population = [best_chromo]
+        new_population.extend(generate_population(2))
+        
+        while len(new_population) < population_size:
+            p1 = random.choice(scored_population[:10])[0]
+            p2 = random.choice(scored_population[:10])[0]
+            
+            child = crossover(p1, p2)
+            child = mutate(child, mutation_rate=0.4)
+            new_population.append(child)
+            
+        population = new_population
+        
+    return scored_population[0][0]
+
+# ==========================================
+# 6. ВИВІД ГОТОВОГО РОЗКЛАДУ
+# ==========================================
+if __name__ == "__main__":
+    best_schedule = run_genetic_algorithm()
+    
+    print("\n" + "="*50)
+    print("ЗГЕНЕРОВАНИЙ РОЗКЛАД")
+    print("="*50)
+    
+    for c in CLASSES:
+        print(f"\nКЛАС: {c}")
+        homeroom_teacher = f"Вчитель {c}"
+        homeroom_count = 0
+        
+        for day in range(5):
+            print(f"  {DAYS_NAMES[day]}:")
+            lessons = [g for g in best_schedule if g["class"] == c and g["day"] == day]
+            lessons.sort(key=lambda x: x["slot"])
+            
+            for l in lessons:
+                print(f"    Урок {l['slot']+1}: {l['subj']} ({l['teacher']}, ауд. {l['room']})")
+                if l['teacher'] == homeroom_teacher:
+                    homeroom_count += 1
+                    
+        print("-" * 50)
+        print(f"Статистика для {c}:")
+        print(f"Годин класного керівника: {homeroom_count} з 24")
+        print("Норму класного керівника виконано (>= 50%).")

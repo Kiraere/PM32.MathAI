@@ -1,158 +1,226 @@
-import math
+import tkinter as tk
+from tkinter import messagebox
+import random  
 
-# --- Етап 2: Структура даних для поля гри ---
+
 class TicTacToe:
-    def __init__(self):
-        self.board = [' ' for _ in range(9)] # Поле 3х3 (індекси від 0 до 8)
-        self.current_winner = None # Зберігає переможця поточної гри
+    def __init__(self, root):
+        self.root = root
+        self.root.title("Хрестики-нулики — дерево рішень")
+        self.root.geometry("420x520")
+        self.root.resizable(False, False)
 
-    def print_board(self):
-        # Візуалізація поточного стану поля
-        for row in [self.board[i*3:(i+1)*3] for i in range(3)]:
-            print('| ' + ' | '.join(row) + ' |')
+        self.player = "X"
+        self.computer = "O"
+        self.current_turn = self.player
+        self.board = [" " for _ in range(9)]
+        self.buttons = []
 
-    @staticmethod
-    def print_board_nums():
-        # Допоміжна функція: показує номери клітинок для зручності гравця
-        number_board = [[str(i) for i in range(j*3, (j+1)*3)] for j in range(3)]
-        for row in number_board:
-            print('| ' + ' | '.join(row) + ' |')
+        self.title_label = tk.Label(
+            root,
+            text="Гра «Хрестики-нулики»",
+            font=("Arial", 20, "bold"),
+            pady=15
+        )
+        self.title_label.pack()
 
-    def available_moves(self):
-        # Повертає список вільних клітинок
-        return [i for i, spot in enumerate(self.board) if spot == ' ']
+        self.info_label = tk.Label(
+            root,
+            text="Ваш хід (X)",
+            font=("Arial", 14),
+            pady=10
+        )
+        self.info_label.pack()
 
-    def make_move(self, square, letter):
-        # Робить хід, якщо клітинка вільна
-        if self.board[square] == ' ':
-            self.board[square] = letter
-            # Після ходу одразу перевіряємо, чи він не став переможним
-            if self.winner(square, letter):
-                self.current_winner = letter
-            return True
-        return False
+        self.board_frame = tk.Frame(root)
+        self.board_frame.pack(pady=10)
 
-    def winner(self, square, letter):
-        # Перевірка рядка
-        row_ind = square // 3
-        row = self.board[row_ind*3 : (row_ind+1)*3]
-        if all([s == letter for s in row]):
-            return True
-            
-        # Перевірка стовпця
-        col_ind = square % 3
-        column = [self.board[col_ind+i*3] for i in range(3)]
-        if all([s == letter for s in column]):
-            return True
-            
-        # Перевірка діагоналей (можлива лише для парних індексів: 0, 2, 4, 6, 8)
-        if square % 2 == 0:
-            diagonal1 = [self.board[i] for i in [0, 4, 8]]
-            if all([s == letter for s in diagonal1]):
-                return True
-            diagonal2 = [self.board[i] for i in [2, 4, 6]]
-            if all([s == letter for s in diagonal2]):
-                return True
-                
-        return False
+        self.create_board()
 
-# --- Етап 3 та 4: Алгоритм Мінімакс (Дерево рішень) ---
-def minimax(state, player):
-    max_player = 'O'  # Комп'ютер завжди грає за 'O'
-    
-    # Визначаємо, хто робив хід ПЕРЕД цим викликом функції
-    other_player = 'O' if player == 'X' else 'X'
+        self.restart_button = tk.Button(
+            root,
+            text="Почати заново",
+            font=("Arial", 14, "bold"),
+            width=16,
+            command=self.reset_game,
+            bg="#d9ead3"
+        )
+        self.restart_button.pack(pady=20)
 
-    # 1. Базовий випадок: перевіряємо, чи не виграв попередній гравець
-    if state.current_winner == other_player:
-        # Якщо виграв 'O' - даємо позитивний бал, якщо 'X' - негативний
-        num_empty = len(state.available_moves())
-        if other_player == max_player:
-            return {'position': None, 'score': 1 * (num_empty + 1)}
-        else:
-            return {'position': None, 'score': -1 * (num_empty + 1)}
-            
-    # 2. Базовий випадок: нічия (немає вільних клітинок)
-    elif not state.available_moves():
-        return {'position': None, 'score': 0}
+    def create_board(self):
+        """
+        Створює 9 кнопок для ігрового поля 3x3.
+        """
+        for i in range(9):
+            button = tk.Button(
+                self.board_frame,
+                text=" ",
+                font=("Arial", 28, "bold"),
+                width=5,
+                height=2,
+                command=lambda index=i: self.player_move(index)
+            )
+            button.grid(row=i // 3, column=i % 3, padx=5, pady=5)
+            self.buttons.append(button)
 
-    # 3. Ініціалізація найкращого результату
-    if player == max_player:
-        best = {'position': None, 'score': -math.inf} # Комп'ютер шукає максимум
-    else:
-        best = {'position': None, 'score': math.inf}  # Людина "шукає" мінімум
+    def player_move(self, index):
+        """
+        Обробляє хід користувача.
+        """
+        if self.board[index] != " ":
+            return
 
-    # 4. Проходимося по всіх можливих гілках (вільних клітинках)
-    for possible_move in state.available_moves():
-        # Робимо тестовий хід
-        state.make_move(possible_move, player)
+        if self.current_turn != self.player:
+            return
+
+        self.make_move(index, self.player)
+
+        if self.check_winner(self.board, self.player):
+            self.info_label.config(text="Ви перемогли!")
+            messagebox.showinfo("Результат", "Ви перемогли!")
+            self.disable_board()
+            return
+
+        if self.is_draw(self.board):
+            self.info_label.config(text="Нічия!")
+            messagebox.showinfo("Результат", "Нічия!")
+            self.disable_board()
+            return
+
+        self.current_turn = self.computer
+        self.info_label.config(text="Хід комп’ютера...")
+        self.root.after(400, self.computer_move)
+
+    def computer_move(self):
+        """
+        Обирає найкращий хід для комп'ютера або робить помилку.
+        """
+        # Знаходимо всі вільні клітинки
+        empty_spots = [i for i in range(9) if self.board[i] == " "]
         
-        # Рекурсивний виклик для наступного гравця
-        sim_score = minimax(state, other_player)
+        if not empty_spots:
+            return
 
-        # Відміняємо тестовий хід (повертаємось назад по дереву)
-        state.board[possible_move] = ' '
-        state.current_winner = None
-        sim_score['position'] = possible_move
-
-        # Оновлюємо найкращий результат
-        if player == max_player: # Якщо хід комп'ютера
-            if sim_score['score'] > best['score']:
-                best = sim_score
-        else: # Якщо прораховуємо хід людини
-            if sim_score['score'] < best['score']:
-                best = sim_score
-                
-    return best
-
-# --- Етап 6: Логіка гри ---
-def play(game, x_player, o_player, print_game=True):
-    if print_game:
-        print("Ласкаво просимо до гри 'Хрестики-нулики'!")
-        print("Ось номери клітинок на полі:")
-        game.print_board_nums()
-        print("-" * 30)
-
-    letter = 'X' # Людина починає першою
-    
-    while game.available_moves():
-        if letter == 'O':
-            # Хід комп'ютера (дерево рішень)
-            square = minimax(game, 'O')['position']
+        # ДОДАНО: 30% шанс зробити випадковий (тупий) хід
+        if random.random() < 0.10:
+            print("Комп'ютер помилився і робить випадковий хід!") # Можете побачити це в терміналі
+            best_move = random.choice(empty_spots)
         else:
-            # Хід людини (з перевіркою на правильність вводу)
-            valid_square = False
-            while not valid_square:
-                try:
-                    square = int(input(f'\nВаш хід ({letter}), виберіть клітинку (0-8): '))
-                    if square in game.available_moves():
-                        valid_square = True
-                    else:
-                        print('Ця клітинка вже зайнята або не існує. Спробуйте ще раз.')
-                except ValueError:
-                    print('Невірний ввід. Введіть число від 0 до 8.')
+            # 70% шанс зіграти ідеально через Minimax
+            best_score = -float("inf")
+            best_move = None
 
-        # Робимо хід і малюємо поле
-        if game.make_move(square, letter):
-            if print_game:
-                print(f'\nГравець {letter} робить хід у клітинку {square}')
-                game.print_board()
+            for i in empty_spots:
+                self.board[i] = self.computer
+                score = self.minimax(self.board, 0, False)
+                self.board[i] = " "
 
-            # Перевіряємо, чи є переможець
-            if game.current_winner:
-                if print_game:
-                    print("-" * 30)
-                    print(f'*** {letter} ВИГРАВ! ***')
-                return letter
-                
-            # Змінюємо гравця
-            letter = 'O' if letter == 'X' else 'X'
+                if score > best_score:
+                    best_score = score
+                    best_move = i
 
-    if print_game:
-        print("-" * 30)
-        print('*** НІЧИЯ! ***')
+        if best_move is not None:
+            self.make_move(best_move, self.computer)
 
-# --- ЗАПУСК ---
-if __name__ == '__main__':
-    t = TicTacToe()
-    play(t, 'X', 'O')
+        if self.check_winner(self.board, self.computer):
+            self.info_label.config(text="Комп’ютер переміг!")
+            messagebox.showinfo("Результат", "Комп’ютер переміг!")
+            self.disable_board()
+            return
+
+        if self.is_draw(self.board):
+            self.info_label.config(text="Нічия!")
+            messagebox.showinfo("Результат", "Нічия!")
+            self.disable_board()
+            return
+
+        self.current_turn = self.player
+        self.info_label.config(text="Ваш хід (X)")
+
+    def minimax(self, board, depth, is_maximizing):
+        """
+        Алгоритм minimax.
+        """
+        if self.check_winner(board, self.computer):
+            return 10 - depth
+
+        if self.check_winner(board, self.player):
+            return depth - 10
+
+        if self.is_draw(board):
+            return 0
+            
+        if is_maximizing:
+            best_score = -float("inf")
+
+            for i in range(9):
+                if board[i] == " ":
+                    board[i] = self.computer
+                    score = self.minimax(board, depth + 1, False)
+                    board[i] = " "
+                    best_score = max(best_score, score)
+
+            return best_score
+        else:
+            best_score = float("inf")
+
+            for i in range(9):
+                if board[i] == " ":
+                    board[i] = self.player
+                    score = self.minimax(board, depth + 1, True)
+                    board[i] = " "
+                    best_score = min(best_score, score)
+
+            return best_score
+
+    def make_move(self, index, symbol):
+        """
+        Виконує хід і оновлює кнопку на полі.
+        """
+        self.board[index] = symbol
+        self.buttons[index].config(text=symbol, fg="blue" if symbol == "X" else "red") # Трохи додав кольору для краси
+
+    def check_winner(self, board, symbol):
+        """
+        Перевіряє, чи є виграшна комбінація.
+        """
+        win_positions = [
+            (0, 1, 2), (3, 4, 5), (6, 7, 8), # Рядки
+            (0, 3, 6), (1, 4, 7), (2, 5, 8), # Стовпці
+            (0, 4, 8), (2, 4, 6)             # Діагоналі
+        ]
+
+        for a, b, c in win_positions:
+            if board[a] == board[b] == board[c] == symbol:
+                return True
+
+        return False
+
+    def is_draw(self, board):
+        """
+        Перевіряє, чи заповнене поле без переможця.
+        """
+        return " " not in board
+
+    def disable_board(self):
+        """
+        Блокує всі кнопки після завершення гри.
+        """
+        for button in self.buttons:
+            button.config(state="disabled")
+
+    def reset_game(self):
+        """
+        Очищає поле та запускає нову гру.
+        """
+        self.board = [" " for _ in range(9)]
+        self.current_turn = self.player
+        self.info_label.config(text="Ваш хід (X)")
+
+        for button in self.buttons:
+            button.config(text=" ", state="normal")
+
+if __name__ == "__main__":
+    root = tk.Tk()
+    game = TicTacToe(root)
+    root.mainloop()

@@ -2,51 +2,52 @@ import numpy as np
 import random
 import json
 import os
+import matplotlib.pyplot as plt
 
-# Етап 1: Генерація карти маршрутів
+# --- Етап 1: Генерація карти маршрутів з КООРДИНАТАМИ ---
 def generate_map(n_cities=None):
     if n_cities is None:
-        n_cities = random.randint(25, 35) # Кількість міст N від 25 до 35
+        n_cities = random.randint(25, 35)
     
-    # Створюємо матрицю відстаней від 10 до 100
-    dist_matrix = np.random.randint(10, 101, size=(n_cities, n_cities))
-    np.fill_diagonal(dist_matrix, 0) # Відстань до самого себе = 0
+    coords = np.random.randint(0, 100, size=(n_cities, 2))
+    dist_matrix = np.zeros((n_cities, n_cities))
     
-    # Робимо матрицю симетричною (дорога туди = дорозі назад)
-    dist_matrix = (dist_matrix + dist_matrix.T) // 2
+    for i in range(n_cities):
+        for j in range(i+1, n_cities):
+            dist = np.linalg.norm(coords[i] - coords[j])
+            dist_matrix[i][j] = dist_matrix[j][i] = dist
     
     map_data = {
         "n_cities": n_cities,
+        "coords": coords.tolist(),
         "distances": dist_matrix.tolist()
     }
     
-    # Запис у файл для повторного використання
     with open("city_map.json", "w") as f:
         json.dump(map_data, f)
     
-    print(f"Карту з {n_cities} містами згенеровано та збережено.")
-    return n_cities, dist_matrix
+    print(f"Карту з {n_cities} містами згенеровано.")
+    return n_cities, dist_matrix, coords
 
 def load_map():
     if os.path.exists("city_map.json"):
         with open("city_map.json", "r") as f:
             data = json.load(f)
-        return data["n_cities"], np.array(data["distances"])
-    return None
+        return data["n_cities"], np.array(data["distances"]), np.array(data.get("coords", []))
+    return None, None, None
 
-# Етап 2: Мурашиний алгоритм
+# --- Етап 2: Мурашиний алгоритм ---
 class AntColonySolver:
     def __init__(self, distances, n_ants, rho, alpha, beta):
         self.distances = distances
         self.n_cities = len(distances)
         self.n_ants = n_ants
-        self.rho = rho     # Константа випаровування
-        self.alpha = alpha # Вага феромону
-        self.beta = beta   # Вага видимості (1/відстань)
+        self.rho = rho     
+        self.alpha = alpha 
+        self.beta = beta   
         
-        # Початковий рівень феромонів (одиниці)
         self.pheromone = np.ones((self.n_cities, self.n_cities))
-        self.eta = 1.0 / (self.distances + 1e-10) # Видимість
+        self.eta = 1.0 / (self.distances + 1e-10) 
 
     def run(self, iterations=100):
         best_path = None
@@ -62,8 +63,7 @@ class AntColonySolver:
                     best_dist = dist
                     best_path = path
             
-            # Оновлення феромонів
-            self.pheromone *= (1 - self.rho) # Випаровування
+            self.pheromone *= (1 - self.rho) 
             for path, dist in all_paths:
                 for i in range(self.n_cities - 1):
                     self.pheromone[path[i]][path[i+1]] += 1.0 / dist
@@ -96,27 +96,74 @@ class AntColonySolver:
         d = 0
         for i in range(len(path) - 1):
             d += self.distances[path[i]][path[i+1]]
-        d += self.distances[path[-1]][path[0]] # Повернення додому
+        d += self.distances[path[-1]][path[0]] 
         return d
 
-# Етап 3: Аналіз результатів (10 симуляцій)
-if __name__ == "__main__":
-    n, dists = generate_map() # Або load_map()
+# --- НОВА ВІЗУАЛІЗАЦІЯ (Зі стрілками та стартом) ---
+def plot_best_path(coords, path, best_dist):
+    plt.figure(figsize=(12, 9))
     
-    # Параметри для аналізу (можна змінювати згідно з пунктом 3 завдання)
+    # 1. Малюємо всі міста (сині крапки)
+    plt.scatter(coords[:, 0], coords[:, 1], color='dodgerblue', s=80, edgecolor='black', zorder=3)
+    
+    # Підписуємо номери міст
+    for i, (x, y) in enumerate(coords):
+        plt.text(x + 1.5, y + 1.5, str(i), fontsize=10, fontweight='bold', color='midnightblue', zorder=4)
+
+    # 2. Виділяємо точку СТАРТУ / ФІНІШУ
+    start_city = path[0]
+    plt.plot(coords[start_city, 0], coords[start_city, 1], marker='*', color='gold', 
+             markersize=25, markeredgecolor='black', zorder=5)
+    plt.text(coords[start_city, 0] - 5, coords[start_city, 1] + 4, 'СТАРТ / ФІНІШ', 
+             fontsize=12, fontweight='bold', color='green', 
+             bbox=dict(facecolor='white', alpha=0.7, edgecolor='green', boxstyle='round,pad=0.3'), zorder=6)
+
+    # 3. Малюємо стрілки напрямку
+    full_path = path + [path[0]] # Замикаємо коло
+    
+    for i in range(len(full_path) - 1):
+        start_pos = coords[full_path[i]]
+        end_pos = coords[full_path[i+1]]
+        
+        # Функція annotate ідеально підходить для малювання стрілок між двома точками
+        plt.annotate("",
+                     xy=end_pos,             # Куди вказує стрілка
+                     xytext=start_pos,       # Звідки починається
+                     arrowprops=dict(arrowstyle="->", color="crimson", lw=2, shrinkA=8, shrinkB=8),
+                     zorder=2)
+    
+    # 4. Налаштування вікна
+    plt.title(f"Найкращий маршрут (Мурашиний алгоритм)\nЗагальна довжина: {best_dist:.2f} | Міст: {len(coords)}", 
+              fontsize=15, pad=15)
+    plt.xlabel("Координата X")
+    plt.ylabel("Координата Y")
+    plt.grid(True, linestyle='--', alpha=0.6)
+    
+    # Відключаємо рамку зверху і справа для краси
+    plt.gca().spines['top'].set_visible(False)
+    plt.gca().spines['right'].set_visible(False)
+    
+    plt.tight_layout()
+    plt.show()
+
+# --- Головний запуск ---
+if __name__ == "__main__":
+    n, dists, coords = load_map()
+    if n is None or len(coords) == 0:
+        n, dists, coords = generate_map() 
+    
     n_ants = 20
     rho = 0.5
     alpha = 1.0
     beta = 2.0
     
-    print(f"\nЗапуск 10 симуляцій для аналізу...")
-    results = []
-    for i in range(10):
-        solver = AntColonySolver(dists, n_ants, rho, alpha, beta)
-        path, dist = solver.run(iterations=50)
-        results.append(dist)
-        print(f"Симуляція {i+1}: Найкоротший шлях = {dist}")
+    print(f"\nЗапуск симуляцій...")
+    
+    # Запускаємо 1 велику симуляцію на 200 ітерацій для пошуку найкращого шляху
+    solver = AntColonySolver(dists, n_ants, rho, alpha, beta)
+    best_path, best_dist = solver.run(iterations=200)
+    
+    print(f"Готово! Найкращий знайдений шлях: {best_dist:.2f}")
 
-    print(f"\nСередній результат: {np.mean(results)}")
-    print(f"Найкращий результат: {min(results)}")
-
+    # Відкриваємо красивий графік
+    plot_best_path(coords, best_path, best_dist)
